@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Drunkard's Walk — Markov Simulation</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #1a1f3a 0%, #2d1b4e 100%);
+    color: #f0f0f5;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 {
+    text-align: center;
+    margin: 10px 0 5px;
+    font-size: 28px;
+    color: #fdd835;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .subtitle {
+    text-align: center;
+    color: #b0b0c5;
+    margin-bottom: 20px;
+    font-style: italic;
+  }
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .scene {
+    position: relative;
+    background: linear-gradient(180deg, #0f1729 0%, #1c2845 50%, #3d2817 50%, #2a1810 100%);
+    border-radius: 12px;
+    padding: 30px 20px 20px;
+    margin-bottom: 20px;
+    border: 3px solid #444;
+    overflow: hidden;
+    height: 280px;
+  }
+  .locations {
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    height: 100%;
+    position: relative;
+    z-index: 2;
+  }
+  .location {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 18%;
+    position: relative;
+  }
+  .building {
+    font-size: 56px;
+    line-height: 1;
+    user-select: none;
+    filter: drop-shadow(0 4px 6px rgba(0,0,0,0.6));
+  }
+  .label {
+    margin-top: 8px;
+    font-weight: bold;
+    font-size: 14px;
+    background: rgba(0,0,0,0.5);
+    padding: 4px 10px;
+    border-radius: 6px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .label.jail { color: #ff6b6b; }
+  .label.bar { color: #ffd54f; }
+  .label.pizza { color: #ff8a65; }
+  .position-marker {
+    position: absolute;
+    top: -25px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #4caf50;
+    border: 2px solid white;
+    box-shadow: 0 0 10px #4caf50;
+    display: none;
+  }
+  .position-marker.show { display: block; }
+  .drunkard {
+    position: absolute;
+    bottom: 95px;
+    font-size: 44px;
+    transition: left 0.25s ease-in-out;
+    z-index: 3;
+    user-select: none;
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,0.7));
+  }
+  .moon {
+    position: absolute;
+    top: 15px;
+    right: 30px;
+    font-size: 32px;
+    opacity: 0.7;
+  }
+  .stars {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 50%;
+    background-image:
+      radial-gradient(1px 1px at 20% 30%, white, transparent),
+      radial-gradient(1px 1px at 60% 20%, white, transparent),
+      radial-gradient(1px 1px at 80% 50%, white, transparent),
+      radial-gradient(1px 1px at 30% 60%, white, transparent),
+      radial-gradient(1px 1px at 90% 25%, white, transparent),
+      radial-gradient(1px 1px at 45% 15%, white, transparent);
+    opacity: 0.6;
+  }
+  .controls {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .control-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-end;
+  }
+  .control-group {
+    flex: 1;
+    min-width: 200px;
+  }
+  label {
+    display: block;
+    font-size: 13px;
+    color: #b0b0c5;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  select, input[type="number"] {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid #555;
+    background: #1a1f3a;
+    color: white;
+    font-size: 16px;
+  }
+  .button-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+    flex-wrap: wrap;
+  }
+  button {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: transform 0.1s, box-shadow 0.2s;
+  }
+  button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-watch { background: #42a5f5; color: white; }
+  .btn-run { background: #66bb6a; color: white; }
+  .btn-reset { background: #ef5350; color: white; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 15px;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .stat-card h3 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: #b0b0c5;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .stat-value {
+    font-size: 28px;
+    font-weight: bold;
+    color: #fdd835;
+  }
+  .stat-detail {
+    font-size: 12px;
+    color: #888;
+    margin-top: 5px;
+  }
+  .stat-card.jail .stat-value { color: #ff6b6b; }
+  .stat-card.pizza .stat-value { color: #ff8a65; }
+  .progress-bar {
+    width: 100%;
+    height: 8px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 10px;
+    display: none;
+  }
+  .progress-bar.show { display: block; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #66bb6a, #fdd835);
+    width: 0%;
+    transition: width 0.1s;
+  }
+  .legend {
+    text-align: center;
+    color: #888;
+    font-size: 13px;
+    margin-top: 15px;
+  }
+  .legend strong { color: #fdd835; }
+  .step-log {
+    text-align: center;
+    color: #b0b0c5;
+    font-size: 14px;
+    margin-top: 10px;
+    height: 20px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>The Drunkard's Walk</h1>
+  <p class="subtitle">A Markov chain simulation — left with probability ¾, right with probability ¼</p>
+
+  <div class="scene">
+    <div class="moon">🌙</div>
+    <div class="stars"></div>
+    <div class="locations">
+      <div class="location" data-pos="0">
+        <div class="position-marker" id="marker-0"></div>
+        <div class="building">🏛️</div>
+        <div class="label jail">Jail</div>
+      </div>
+      <div class="location" data-pos="1">
+        <div class="position-marker" id="marker-1"></div>
+        <div class="building">🍺</div>
+        <div class="label bar">Bar 1</div>
+      </div>
+      <div class="location" data-pos="2">
+        <div class="position-marker" id="marker-2"></div>
+        <div class="building">🍻</div>
+        <div class="label bar">Bar 2</div>
+      </div>
+      <div class="location" data-pos="3">
+        <div class="position-marker" id="marker-3"></div>
+        <div class="building">🍸</div>
+        <div class="label bar">Bar 3</div>
+      </div>
+      <div class="location" data-pos="4">
+        <div class="position-marker" id="marker-4"></div>
+        <div class="building">🍕</div>
+        <div class="label pizza">Pizza</div>
+      </div>
+    </div>
+    <div class="drunkard" id="drunkard">🚶</div>
+  </div>
+
+  <div class="step-log" id="stepLog"></div>
+
+  <div class="controls">
+    <div class="control-row">
+      <div class="control-group">
+        <label for="startPos">Starting Position</label>
+        <select id="startPos">
+          <option value="1">Bar 1</option>
+          <option value="2" selected>Bar 2</option>
+          <option value="3">Bar 3</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label for="numSims">Number of Simulations</label>
+        <input type="number" id="numSims" value="1000" min="1" max="1000000" />
+      </div>
+    </div>
+    <div class="button-row">
+      <button class="btn-watch" id="btnWatch">▶ Watch One Walk</button>
+      <button class="btn-run" id="btnRun">⚡ Run Simulations</button>
+      <button class="btn-reset" id="btnReset">↺ Reset Stats</button>
+    </div>
+    <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <h3>Total Runs</h3>
+      <div class="stat-value" id="totalRuns">0</div>
+      <div class="stat-detail">simulations completed</div>
+    </div>
+    <div class="stat-card jail">
+      <h3>🏛️ Ended in Jail</h3>
+      <div class="stat-value" id="jailCount">0</div>
+      <div class="stat-detail" id="jailPct">— of total</div>
+    </div>
+    <div class="stat-card jail">
+      <h3>Avg Steps to Jail</h3>
+      <div class="stat-value" id="jailAvg">—</div>
+      <div class="stat-detail">when ended in jail</div>
+    </div>
+    <div class="stat-card pizza">
+      <h3>🍕 Ended at Pizza</h3>
+      <div class="stat-value" id="pizzaCount">0</div>
+      <div class="stat-detail" id="pizzaPct">— of total</div>
+    </div>
+    <div class="stat-card pizza">
+      <h3>Avg Steps to Pizza</h3>
+      <div class="stat-value" id="pizzaAvg">—</div>
+      <div class="stat-detail">when ended at pizza</div>
+    </div>
+  </div>
+
+  <p class="legend">
+    States: <strong>Jail</strong> (0) ← Bar 1 ← Bar 2 ← Bar 3 → <strong>Pizza</strong> (4).
+    Jail and Pizza are absorbing states.
+  </p>
+</div>
+
+<script>
+  // --- Simulation logic ---
+  const P_LEFT = 0.75;
+  const JAIL = 0;
+  const PIZZA = 4;
+
+  // Run a single walk and return { end: 'jail' | 'pizza', steps: number }
+  function runWalk(start) {
+    let pos = start;
+    let steps = 0;
+    while (pos !== JAIL && pos !== PIZZA) {
+      pos += (Math.random() < P_LEFT) ? -1 : 1;
+      steps++;
+    }
+    return { end: pos === JAIL ? 'jail' : 'pizza', steps };
+  }
+
+  // --- Stats tracking ---
+  const stats = {
+    totalRuns: 0,
+    jailCount: 0,
+    jailStepsTotal: 0,
+    pizzaCount: 0,
+    pizzaStepsTotal: 0,
+  };
+
+  function updateStatsDisplay() {
+    document.getElementById('totalRuns').textContent = stats.totalRuns.toLocaleString();
+    document.getElementById('jailCount').textContent = stats.jailCount.toLocaleString();
+    document.getElementById('pizzaCount').textContent = stats.pizzaCount.toLocaleString();
+
+    const jailPct = stats.totalRuns ? (100 * stats.jailCount / stats.totalRuns).toFixed(1) : '—';
+    const pizzaPct = stats.totalRuns ? (100 * stats.pizzaCount / stats.totalRuns).toFixed(1) : '—';
+    document.getElementById('jailPct').textContent = `${jailPct}% of total`;
+    document.getElementById('pizzaPct').textContent = `${pizzaPct}% of total`;
+
+    document.getElementById('jailAvg').textContent =
+      stats.jailCount ? (stats.jailStepsTotal / stats.jailCount).toFixed(2) : '—';
+    document.getElementById('pizzaAvg').textContent =
+      stats.pizzaCount ? (stats.pizzaStepsTotal / stats.pizzaCount).toFixed(2) : '—';
+  }
+
+  function recordResult(result) {
+    stats.totalRuns++;
+    if (result.end === 'jail') {
+      stats.jailCount++;
+      stats.jailStepsTotal += result.steps;
+    } else {
+      stats.pizzaCount++;
+      stats.pizzaStepsTotal += result.steps;
+    }
+  }
+
+  // --- Visual walk ---
+  const drunkard = document.getElementById('drunkard');
+  const stepLog = document.getElementById('stepLog');
+
+  function getLocationCenterPx(pos) {
+    const loc = document.querySelector(`.location[data-pos="${pos}"]`);
+    const scene = loc.closest('.scene');
+    const locRect = loc.getBoundingClientRect();
+    const sceneRect = scene.getBoundingClientRect();
+    return locRect.left - sceneRect.left + locRect.width / 2 - 22; // 22 ≈ half of drunkard width
+  }
+
+  function placeDrunkard(pos) {
+    drunkard.style.left = getLocationCenterPx(pos) + 'px';
+  }
+
+  // Initial placement after layout settles
+  window.addEventListener('load', () => placeDrunkard(2));
+  window.addEventListener('resize', () => {
+    const startVal = parseInt(document.getElementById('startPos').value, 10);
+    placeDrunkard(startVal);
+  });
+
+  let watching = false;
+
+  async function watchOne() {
+    if (watching) return;
+    watching = true;
+    setButtonsDisabled(true);
+
+    const start = parseInt(document.getElementById('startPos').value, 10);
+    let pos = start;
+    let steps = 0;
+    placeDrunkard(pos);
+    stepLog.textContent = `Starting at Bar ${pos}...`;
+    await sleep(500);
+
+    while (pos !== JAIL && pos !== PIZZA) {
+      const dir = Math.random() < P_LEFT ? -1 : 1;
+      pos += dir;
+      steps++;
+      placeDrunkard(pos);
+      stepLog.textContent = `Step ${steps}: stumbled ${dir < 0 ? '← left' : 'right →'} to position ${pos}`;
+      await sleep(350);
+    }
+
+    const result = { end: pos === JAIL ? 'jail' : 'pizza', steps };
+    recordResult(result);
+    updateStatsDisplay();
+    stepLog.textContent = result.end === 'jail'
+      ? `🏛️ Locked up after ${steps} steps!`
+      : `🍕 Made it to pizza after ${steps} steps!`;
+
+    watching = false;
+    setButtonsDisabled(false);
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  function setButtonsDisabled(d) {
+    document.getElementById('btnWatch').disabled = d;
+    document.getElementById('btnRun').disabled = d;
+    document.getElementById('btnReset').disabled = d;
+  }
+
+  // --- Bulk run with progress ---
+  async function runBulk() {
+    const start = parseInt(document.getElementById('startPos').value, 10);
+    const n = parseInt(document.getElementById('numSims').value, 10);
+    if (!Number.isFinite(n) || n < 1) return;
+
+    setButtonsDisabled(true);
+    const progressBar = document.getElementById('progressBar');
+    const progressFill = document.getElementById('progressFill');
+    progressBar.classList.add('show');
+    stepLog.textContent = `Running ${n.toLocaleString()} simulations...`;
+
+    const CHUNK = 5000;
+    let done = 0;
+    while (done < n) {
+      const batch = Math.min(CHUNK, n - done);
+      for (let i = 0; i < batch; i++) {
+        recordResult(runWalk(start));
+      }
+      done += batch;
+      progressFill.style.width = (100 * done / n) + '%';
+      updateStatsDisplay();
+      // Yield to UI
+      await sleep(0);
+    }
+
+    stepLog.textContent = `✓ Completed ${n.toLocaleString()} simulations.`;
+    progressBar.classList.remove('show');
+    progressFill.style.width = '0%';
+    setButtonsDisabled(false);
+  }
+
+  function resetStats() {
+    stats.totalRuns = 0;
+    stats.jailCount = 0;
+    stats.jailStepsTotal = 0;
+    stats.pizzaCount = 0;
+    stats.pizzaStepsTotal = 0;
+    updateStatsDisplay();
+    stepLog.textContent = 'Stats reset.';
+  }
+
+  document.getElementById('btnWatch').addEventListener('click', watchOne);
+  document.getElementById('btnRun').addEventListener('click', runBulk);
+  document.getElementById('btnReset').addEventListener('click', resetStats);
+  document.getElementById('startPos').addEventListener('change', (e) => {
+    if (!watching) placeDrunkard(parseInt(e.target.value, 10));
+  });
+
+  updateStatsDisplay();
+</script>
+</body>
+</html>
